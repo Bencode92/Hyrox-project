@@ -1,5 +1,8 @@
 # Document de reprise — nouvel ordinateur
 
+> **v9 (14/12) — vitesse** : accélérations 6 × 20 s (4 en semaine allégée) en fin de course facile du mardi
+> dès S5 (`strides`, ajoutées par `getSteps` autour de `_getSteps`) ; côtes 1' à 5 % au lieu du fractionné
+> le vendredi des S14/18/22 (`hills()`) ; semaine d'affûtage : course AVANT l'activation jambes. `?v=45`.
 > **Mise à jour du 14/12/2026 : plan v8.** Muscu en bi-sets (choix de l'athlète) puis course
 > TOUJOURS en fin de séance. Lundi : front squat+pompes, fentes sandbag+farmer, presse+élévations,
 > épaulé-développé (départ mi-cuisse)+mollets, puis course courte (≈60 % de la facile). Mardi : couché+pompes,

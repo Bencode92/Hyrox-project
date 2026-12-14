@@ -14,7 +14,7 @@
    Le plan fait 29 semaines ; il s'étire ou se compresse (23 min) selon la date.
    ════════════════════════════════════════════════════════════ */
 const MuscuTriathlon = (() => {
-  const PLAN_VERSION = 'v8 · 14 déc 2026';   // affichée en bas de la carte : à changer à chaque évolution du plan
+  const PLAN_VERSION = 'v9 · 14 déc 2026';   // affichée en bas de la carte : à changer à chaque évolution du plan
   const DEFAULT_START = '2026-11-23';
   const DEFAULT_RACE  = '2027-06-15';
   const LOG_KEY = 'mf_triathlon_log';
@@ -41,6 +41,14 @@ const MuscuTriathlon = (() => {
   // sw = bloc de nage continue du dimanche (mètres)
   const wr55 = { min: 26, txt: "4 × (5'30 course / 1' marche)" };
   // Course du lundi, juste après les jambes : version courte de la course facile (≈ 60 %, 25' max), à plat
+  // Côtes (semaines paires 14 à 22, hors semaine allégée et test) : même durée que le fractionné prévu,
+  // blocs de 1' à 5 % de pente (jamais plus de 6 % : tendon d'Achille), récup 2' trot à plat.
+  function hills(w, r) {
+    if (!r.hard || /^TEST/.test(r.txt) || w.cut || w.id < 14 || w.id > 22 || w.id % 2) return r;
+    const n = w.id === 14 ? 6 : 8, warm = 12, main = n + (n - 1) * 2;
+    if (r.min < warm + main + 5) return r;
+    return { min: r.min, hard: true, hill: true, txt: `${warm}' facile, ${n} × 1' côte 5 % (récup 2' trot), retour au calme` };
+  }
   function shortRun(r) {
     const m = r.txt.match(/^(\d+) × \((\d+)'(\d*) course \/ (\d+)' marche\)/);
     if (m) { const n = Math.max(2, Math.ceil(+m[1] / 2)), run = +m[2] + (m[3] ? +m[3] / 60 : 0); return { min: Math.round(n * (run + +m[4])), txt: `${n} × (${m[2]}'${m[3]} course / ${m[4]}' marche)`, after: true }; }
@@ -205,7 +213,7 @@ const MuscuTriathlon = (() => {
   function getDays(ctx) {
     const { week: w, phase: p } = ctx;
     const k = p.key;
-    const run = (id, title, r) => ({ id, type: 'course', icon: '🏃', title, min: r.min, txt: r.txt, hard: r.hard, after: r.after, where: id === 'run_2' && w.id >= 11 ? 'dehors si possible' : indoor ? 'tapis' : 'tapis ou dehors' });
+    const run = (id, title, r) => ({ id, type: 'course', icon: '🏃', title, min: r.min, txt: r.txt, hard: r.hard, after: r.after, strides: r.strides, where: id === 'run_2' && w.id >= 11 ? 'dehors si possible' : indoor ? 'tapis' : 'tapis ou dehors' });
     const indoor = k === 'reprise' || k === 'base';
     const strength = (id, planIdx, title, txt) => ({ id, type: 'muscu', icon: '💪', title, planIdx, txt });
     const off = (id, txt) => ({ id, type: 'repos', icon: '🛌', title: 'Repos complet', txt });
@@ -217,8 +225,12 @@ const MuscuTriathlon = (() => {
     // Semaine 27 : lendemain de la répétition générale → la facile d'abord, la soutenue en fin de semaine (déjà le cas).
     const hardIsR2 = (w.r2.hard && !w.r1.hard);
     const rHard = hardIsR2 ? w.r2 : w.r1, rTue = hardIsR2 ? w.r1 : w.r2;
-    const rMon = shortRun(rTue);
     const short = w.race || w.pre;
+    const rMon = shortRun(rTue);
+    // v9 — vitesse : accélérations en fin de course facile du mardi (dès la sem 5, hors semaines courtes),
+    // côtes à la place du fractionné du vendredi en semaines paires 14-22 (pas en spécifique : allure course d'abord).
+    const rTueX = !short && w.id >= 5 && rTue.min && !rTue.hard ? Object.assign({}, rTue, { strides: w.cut ? 4 : 6 }) : rTue;
+    const rFri = hills(w, rHard);
     const combo = w.swimBike || w.id === 26;   // nage + vélo + course le même dimanche
     const bikeLong = [
       { id: 'velo_l', type: 'velo', icon: '🚴', title: w.pre ? 'Vélo activation' : 'Vélo long', min: w.l, txt: w.pre ? "30' facile dont 3 × 1' allure course, avec le vélo de la course" : w.tag || (w.road1 ? `Première sortie sur route, ${w.l}' : terrain plat, freinage et virages avant tout` : '') || `${w.l}' facile, buste relevé, lève-toi de la selle toutes les 10'`, where: bikeOut ? 'dehors si possible' : 'salle', hard: !!w.tag },
@@ -228,13 +240,16 @@ const MuscuTriathlon = (() => {
       txt: short ? '400 m facile' : `100 m souple, ${w.sw} m d'un bloc très lent, 4 × 50 m, 100 m dos` + (w.id >= 21 && !openWater ? '. Ajoute 4 × 25 m regard devant' : '') + (openWater ? '. Regard devant tous les 8 cycles. Eau libre : combinaison, bouée, jamais seul' : '') };
     const days = [
       { d: 'Lun', items: [
-        strength('jambes', 0, w.race ? 'Mobilité' : w.pre ? 'Jambes, activation légère' : 'Muscu jambes', w.race ? 'Gainage seulement, zéro charge' : short ? 'Léger' : 'Bi-sets, puis la course'),
-        ...(short ? [run('run_1', rHard.hard ? 'Course qualité' : 'Course facile', rHard)] : rMon.min ? [run('run_1', 'Course courte après les jambes', rMon)] : []),
+        // Semaines courtes (affûtage) : la course qualité AVANT l'activation, jambes fraîches
+        ...(short ? [run('run_1', rHard.hard ? 'Course qualité' : 'Course facile', rHard)] : []),
+        strength('jambes', 0, w.race ? 'Mobilité' : w.pre ? 'Jambes, activation légère' : 'Muscu jambes', w.race ? 'Gainage seulement, zéro charge' : short ? 'Léger, après la course' : 'Bi-sets, puis la course'),
+        ...(!short && rMon.min ? [run('run_1', 'Course courte après les jambes', rMon)] : []),
+
         ...(w.id === 4 ? [{ id: 'rdv', type: 'repos', icon: '🩺', title: 'Clinicien cette semaine', txt: 'Avec tes expositions : 8 séries de pec, 15 de tirage, environ 1 600 m nagés, heures de tennis, ressenti couché et front squat' }] : []),
       ] },
       { d: 'Mar', items: [
         strength('haut_a', 1, 'Muscu pec + triceps', rTue.min ? 'Bi-sets, puis la course' : 'Léger'),
-        ...(rTue.min ? [run('run_2', rTue.hard ? 'Course qualité' : 'Course facile', rTue)] : []),
+        ...(rTue.min ? [run('run_2', rTue.hard ? 'Course qualité' : rTueX.strides ? 'Course facile + accélérations' : 'Course facile', rTueX)] : []),
       ] },
       { d: 'Mer', items: [
         { id: 'velo_1', type: 'velo', icon: '🚴', title: w.b1.hard ? 'Vélo qualité' : 'Vélo facile', min: w.b1.min, txt: w.b1.txt, hard: w.b1.hard, where: indoor ? 'salle' : 'salle ou dehors' },
@@ -243,7 +258,7 @@ const MuscuTriathlon = (() => {
       { d: 'Jeu', items: [off('off_jeu', w.cut ? 'Semaine allégée : vrai jour sans sport' : 'Le repos de la semaine')] },
       { d: 'Ven', items: short ? [off('off_ven', w.race ? 'Retrait du dossard, vélo vérifié' : 'Marche et mobilité')]
         : [strength('haut_b', 3, 'Muscu dos + biceps', 'Bi-sets, puis la course'),
-           run('run_3', rHard.txt.startsWith('TEST') ? 'Test 5 km' : rHard.hard ? 'Course qualité' : 'Course facile', rHard)] },
+           run('run_3', rFri.txt.startsWith('TEST') ? 'Test 5 km' : rFri.hill ? 'Côtes' : rFri.hard ? 'Course qualité' : 'Course facile', rFri)] },
       { d: 'Sam', items: w.race ? [off('off_sam', 'Sac prêt, coucher tôt')]
         : combo ? [off('off_sam', 'Jambes fraîches pour demain')] : bikeLong },
       { d: 'Dim', items: w.race
@@ -500,7 +515,16 @@ const MuscuTriathlon = (() => {
   const _n = x => String(Math.round(x * 10) / 10).replace('.', ',');
   const _kmOf = (min, kmh) => min * kmh / 60;
 
+  // Accélérations : 20 s rapides et relâchées (pas un sprint), 1' de marche entre. Ajoutées avant le retour au calme.
   function getSteps(it) {
+    const st = _getSteps(it);
+    if (!st || !it.strides) return st;
+    const V = _speeds(), S = V['allure 5 km'] + 1.5, n = it.strides;
+    const acc = { min: Math.round(n * 80 / 60), kind: 'hard', rep: n, what: `Accélère 20 s à ${_n(S)} km/h, puis marche 1 min. À faire ${n} fois`, how: 'rapide mais relâché, pas un sprint : foulée légère, pieds sous le bassin. Pente 1 %', km: n * (_kmOf(20 / 60, S) + _kmOf(1, WALK)) };
+    const list = st.list.slice(); list.splice(Math.max(0, list.length - 1), 0, acc);
+    return _sum(list);
+  }
+  function _getSteps(it) {
     const V = _speeds(), E = V.easy;
     const txt = it.txt || '';
     const walk = (min, what, how) => ({ min, kind: 'walk', what, how, km: _kmOf(min, WALK) });
@@ -522,13 +546,14 @@ const MuscuTriathlon = (() => {
         { min: 15, kind: 'easy', what: `Cours 15 min à ${_n(E)} km/h`, how: 'échauffement', km: _kmOf(15, E) },
         { min: Math.max(1, it.min - 23), kind: 'hard', what: 'Cours 5 km, chronomètre lancé', how: 'allure régulière, pas de départ rapide', km: 5 },
         { min: 8, kind: 'easy', what: 'Trot ou marche, 8 min', how: 'retour au calme', km: _kmOf(8, 6) } ]);
-      m = txt.match(/^(\d+)' facile, (\d+) × (\d+)' (soutenu|allure 5 km) \(récup (\d+)' trot\)/);
+      m = txt.match(/^(\d+)' facile, (\d+) × (\d+)' (soutenu|allure 5 km|côte 5 %) \(récup (\d+)' trot\)/);
       if (m) {
-        const warm = +m[1], n = +m[2], d = +m[3], r = +m[5], main = n * d + (n - 1) * r, end = Math.max(1, it.min - warm - main), H = V[m[4]], R = 7;
+        const hill = m[4] === 'côte 5 %';
+        const warm = +m[1], n = +m[2], d = +m[3], r = +m[5], main = n * d + (n - 1) * r, end = Math.max(1, it.min - warm - main), H = hill ? V.soutenu - 1 : V[m[4]], R = 7;
         return _sum([
           { min: warm, kind: 'easy', what: `Cours ${warm} min à ${_n(E)} km/h`, how: 'échauffement, pente 1 %', km: _kmOf(warm, E) },
-          { min: main, kind: 'hard', rep: n, run: d, walk: r, what: `Cours ${d} min à ${_n(H)} km/h, puis trotte ${r} min à ${R} km/h. À faire ${n} fois`,
-            how: (m[4] === 'soutenu' ? 'effort 6-7/10 : quelques mots seulement' : 'effort 7-8/10') + ', pente 1 %', km: n * _kmOf(d, H) + (n - 1) * _kmOf(r, R) },
+          { min: main, kind: 'hard', rep: n, run: d, walk: r, what: hill ? `Monte la pente à 5 %, cours ${d} min à ${_n(H)} km/h, puis redescends à 1 % et trotte ${r} min à ${R} km/h. À faire ${n} fois` : `Cours ${d} min à ${_n(H)} km/h, puis trotte ${r} min à ${R} km/h. À faire ${n} fois`,
+            how: hill ? 'effort 7/10 : genoux hauts, pousse le sol, buste droit. Mollet ou Achille qui tire : pente à 3 %' : (m[4] === 'soutenu' ? 'effort 6-7/10 : quelques mots seulement' : 'effort 7-8/10') + ', pente 1 %', km: n * _kmOf(d, H) + (n - 1) * _kmOf(r, R) },
           { min: end, kind: 'easy', what: `Trotte ${end} min à ${R} km/h`, how: 'retour au calme', km: _kmOf(end, R) } ]);
       }
       if (it.id === 'brick') return _sum([{ min: it.min, kind: 'easy', what: `Cours ${it.min} min à ${_n(E)} km/h, juste après le vélo`, how: 'pars lentement, les jambes lourdes passent en 5 min', km: _kmOf(it.min, E) }]);
@@ -786,6 +811,8 @@ const MuscuTriathlon = (() => {
           <li><b>Semaine ratée</b> : utilise le bouton ci-dessous. Le plan retire une semaine de développement, jamais l'affûtage. Après la semaine 19, une semaine ratée est perdue, on continue.</li>
           <li><b>Tennis</b> (hors plan, une fois par semaine) : mercredi, le vélo saute ; nage avant le tennis. Samedi, le vélo long passe au dimanche après la piscine, sans enchaînement. Jeudi reste un repos. Pas de tennis les deux dernières semaines.</li>
           <li><b>Nuit courte ou jambes lourdes deux jours de suite</b> : la course du mardi devient un repos.</li>
+          <li><b>Accélérations</b> (mardi, dès la semaine 5) : 20 s vite mais relâché, jamais un sprint. C'est ce qui construit la vitesse et la foulée sans fatiguer. Tibia ou Achille au-dessus de 3/10 : on les saute.</li>
+          <li><b>Côtes</b> (vendredi des semaines 14, 18 et 22, à la place du fractionné) : 1 min à 5 % de pente, récupération à plat. Ça renforce les mollets et la poussée.</li>
           <li><b>Pente du tapis</b> : 1 % pour courir, 5 % pour la marche de récupération (5-5,5 km/h). Pas plus de 6 % en courant avant la semaine 9 : la pente charge le tendon d'Achille.</li>
           <li><b>Pompes</b> (lundi, mardi, vendredi : environ 17 séries de pec par semaine) : 3 × 10, descente en 4 s. Douleur pec au-dessus de 3/10 le lendemain : les pompes sautent en premier, le couché reste.</li>
           <li><b>Pec, dos, épaules</b> : on juge la douleur du lendemain. Jusqu'à 3/10, rien ne change. 4 ou 5 : charge −20 %. À partir de 6 : −30 % et exercice remplacé. Le service au tennis compte comme une charge d'épaule.</li>
