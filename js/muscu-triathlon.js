@@ -245,7 +245,7 @@ const MuscuTriathlon = (() => {
         strength('jambes', 0, w.race ? 'Mobilité' : w.pre ? 'Jambes, activation légère' : 'Muscu jambes', w.race ? 'Gainage seulement, zéro charge' : short ? 'Léger, après la course' : 'Bi-sets, puis la course'),
         ...(!short && rMon.min ? [run('run_1', 'Course courte après les jambes', rMon)] : []),
 
-        ...(w.id === 4 ? [{ id: 'rdv', type: 'repos', icon: '🩺', title: 'Clinicien cette semaine', txt: 'Avec tes expositions : 8 séries de pec, 15 de tirage, environ 1 600 m nagés, heures de tennis, ressenti couché et front squat' }] : []),
+        ...(w.id === 4 ? [{ id: 'rdv', type: 'repos', icon: '🩺', title: 'Clinicien cette semaine', txt: 'Avec tes expositions : environ 17 séries de pec par semaine (dont 9 de pompes, 3 jours sur 5), 9 de tirage, épaulé-développé barre léger depuis mi-cuisse, environ 1 600 m nagés, heures de tennis, ressenti couché, front squat et épaulé' }] : []),
       ] },
       { d: 'Mar', items: [
         strength('haut_a', 1, 'Muscu pec + triceps', rTue.min ? 'Bi-sets, puis la course' : 'Léger'),
