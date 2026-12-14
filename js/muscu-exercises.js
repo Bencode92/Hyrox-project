@@ -135,6 +135,11 @@ const MuscuExercises = (() => {
       cues: ['Coudes collés au corps', 'Pousser vers le bas jusqu\'à extension complète', 'Contrôler la remontée', 'Ne bouger que les avant-bras'],
       mistakes: ['Coudes qui bougent', 'Pencher le torse en avant', 'Charge trop lourde'] },
 
+    { id: 'overhead_tricep_extension', name: 'Extension triceps au-dessus de la tête (poulie)', category: 'upper_push', subcategory: 'arms', equipment: 'cable',
+      hyrox: ['wall_balls'], primary: ['triceps (longue portion)'], secondary: [],
+      cues: ['Dos à la poulie, corde derrière la tête', 'Coudes pointés vers l\'avant, fixes', 'Étirement complet en bas, extension complète en haut', 'Gainage serré, pas de cambrure'],
+      mistakes: ['Coudes qui s\'écartent', 'Cambrer le bas du dos', 'Charge trop lourde'] },
+
     // ── Pecs bas / chest lower-focus (expert priority) ─────────
     { id: 'decline_bench', name: 'Decline Bench Press', category: 'upper_push', subcategory: 'chest', equipment: 'barbell',
       hyrox: ['burpees','sled_push'], primary: ['pectoraux (bas)','triceps'], secondary: ['épaules'],
@@ -1714,7 +1719,7 @@ const MuscuExercises = (() => {
   //   respiration 2 temps partout).
   // v30 (2026-11-23) : jours choisis par l'athlète (jambes lun, pec mar, piscine mer, dos ven).
   // v31 : course lundi + mardi, piscine mercredi + dimanche, vélo long samedi.
-  const TEMPLATES_VERSION = 31;
+  const TEMPLATES_VERSION = 32;
   function getTemplatesVersion() { return TEMPLATES_VERSION; }
 
   // ── 7-day rotating ABS program ───────────────────────────────

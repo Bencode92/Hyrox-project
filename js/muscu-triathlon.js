@@ -3,7 +3,9 @@
    750 m nage · 20 km vélo · 5 km course
    Profil : cardio tennis, AUCUNE base de course, AUCUNE base vélo, dos chronique,
    tient 1 000 m en nage mais sans technique. Hiver : tapis, vélo de salle, piscine.
-   - 2 piscines (mer, dim) · 2 vélos (mer, sam) · 2 courses (lun, mar) · 3 muscu (jambes lun, pec mar, dos ven) · jeudi libre
+   - 2 piscines (mer, dim) · 2 vélos (mer, sam) · 3 courses (lun, mar, ven) · 3 muscu (jambes lun, pec mar, dos ven) · jeudi libre
+   - v8 : muscu en bi-sets PUIS course (toujours en fin de séance). Lundi = course courte après les jambes,
+     mardi = facile, vendredi = la course qualité (jambes fraîches après le repos du jeudi).
    - Enchaînement vélo → course le samedi à partir de la semaine 10 (15 min max, 20 après la sem 20).
    - Semaine allégée toutes les 4 sem (la muscu se décharge en même temps).
    - Tennis HORS PLAN : 1 fois par semaine, mercredi et samedi en alternance ; il REMPLACE
@@ -12,7 +14,7 @@
    Le plan fait 29 semaines ; il s'étire ou se compresse (23 min) selon la date.
    ════════════════════════════════════════════════════════════ */
 const MuscuTriathlon = (() => {
-  const PLAN_VERSION = 'v7 · 24 nov 2026';   // affichée en bas de la carte : à changer à chaque évolution du plan
+  const PLAN_VERSION = 'v8 · 14 déc 2026';   // affichée en bas de la carte : à changer à chaque évolution du plan
   const DEFAULT_START = '2026-11-23';
   const DEFAULT_RACE  = '2027-06-15';
   const LOG_KEY = 'mf_triathlon_log';
@@ -38,6 +40,13 @@ const MuscuTriathlon = (() => {
   // br = minutes de course enchaînées juste après le vélo du samedi
   // sw = bloc de nage continue du dimanche (mètres)
   const wr55 = { min: 26, txt: "4 × (5'30 course / 1' marche)" };
+  // Course du lundi, juste après les jambes : version courte de la course facile (≈ 60 %, 25' max), à plat
+  function shortRun(r) {
+    const m = r.txt.match(/^(\d+) × \((\d+)'(\d*) course \/ (\d+)' marche\)/);
+    if (m) { const n = Math.max(2, Math.ceil(+m[1] / 2)), run = +m[2] + (m[3] ? +m[3] / 60 : 0); return { min: Math.round(n * (run + +m[4])), txt: `${n} × (${m[2]}'${m[3]} course / ${m[4]}' marche)`, after: true }; }
+    const min = Math.min(25, Math.round(r.min * 0.6 / 5) * 5);
+    return min ? { min, txt: `${min}' footing facile, en continu`, after: true } : { min: 0 };
+  }
   const WEEKS = [
     { id: 1,  r1: wr(8, 2, 1), r2: wr(8, 2, 1), b1: vz(35), l: 45, br: 0, sw: 300 },
     { id: 2,  r1: wr(6, 3, 1), r2: wr(6, 3, 1), b1: vz(35), l: 50, br: 0, sw: 350 },
@@ -196,17 +205,19 @@ const MuscuTriathlon = (() => {
   function getDays(ctx) {
     const { week: w, phase: p } = ctx;
     const k = p.key;
-    const run = (id, title, r) => ({ id, type: 'course', icon: '🏃', title, min: r.min, txt: r.txt, hard: r.hard, where: id === 'run_2' && w.id >= 11 ? 'dehors si possible' : indoor ? 'tapis' : 'tapis ou dehors' });
+    const run = (id, title, r) => ({ id, type: 'course', icon: '🏃', title, min: r.min, txt: r.txt, hard: r.hard, after: r.after, where: id === 'run_2' && w.id >= 11 ? 'dehors si possible' : indoor ? 'tapis' : 'tapis ou dehors' });
     const indoor = k === 'reprise' || k === 'base';
     const strength = (id, planIdx, title, txt) => ({ id, type: 'muscu', icon: '💪', title, planIdx, txt });
     const off = (id, txt) => ({ id, type: 'repos', icon: '🛌', title: 'Repos complet', txt });
     const bikeOut = w.id >= 15;
     const openWater = k === 'spec' && w.id >= 24;
 
-    // Lundi = la course soutenue (avant les jambes), mardi = la course facile.
-    // Semaine 27 : lendemain de la répétition générale → facile lundi, soutenu mardi.
-    const hardIsR2 = (w.r2.hard && !w.r1.hard) || w.id === 27;
-    const rMon = hardIsR2 ? w.r2 : w.r1, rTue = hardIsR2 ? w.r1 : w.r2;
+    // v8 : course toujours APRÈS la muscu. Qualité le vendredi (jambes fraîches après le jeudi),
+    // facile le mardi, version courte de la facile le lundi après les jambes.
+    // Semaine 27 : lendemain de la répétition générale → la facile d'abord, la soutenue en fin de semaine (déjà le cas).
+    const hardIsR2 = (w.r2.hard && !w.r1.hard);
+    const rHard = hardIsR2 ? w.r2 : w.r1, rTue = hardIsR2 ? w.r1 : w.r2;
+    const rMon = shortRun(rTue);
     const short = w.race || w.pre;
     const combo = w.swimBike || w.id === 26;   // nage + vélo + course le même dimanche
     const bikeLong = [
@@ -217,13 +228,13 @@ const MuscuTriathlon = (() => {
       txt: short ? '400 m facile' : `100 m souple, ${w.sw} m d'un bloc très lent, 4 × 50 m, 100 m dos` + (w.id >= 21 && !openWater ? '. Ajoute 4 × 25 m regard devant' : '') + (openWater ? '. Regard devant tous les 8 cycles. Eau libre : combinaison, bouée, jamais seul' : '') };
     const days = [
       { d: 'Lun', items: [
-        run('run_1', rMon.txt.startsWith('TEST') ? 'Test 5 km' : rMon.hard ? 'Course qualité' : 'Course facile', rMon),
-        strength('jambes', 0, w.race ? 'Mobilité' : w.pre ? 'Jambes, activation légère' : 'Muscu jambes', w.race ? 'Gainage seulement, zéro charge' : 'Après la course, ou 6 h plus tard'),
+        strength('jambes', 0, w.race ? 'Mobilité' : w.pre ? 'Jambes, activation légère' : 'Muscu jambes', w.race ? 'Gainage seulement, zéro charge' : short ? 'Léger' : 'Bi-sets, puis la course'),
+        ...(short ? [run('run_1', rHard.hard ? 'Course qualité' : 'Course facile', rHard)] : rMon.min ? [run('run_1', 'Course courte après les jambes', rMon)] : []),
         ...(w.id === 4 ? [{ id: 'rdv', type: 'repos', icon: '🩺', title: 'Clinicien cette semaine', txt: 'Avec tes expositions : 8 séries de pec, 15 de tirage, environ 1 600 m nagés, heures de tennis, ressenti couché et front squat' }] : []),
       ] },
       { d: 'Mar', items: [
+        strength('haut_a', 1, 'Muscu pec + triceps', rTue.min ? 'Bi-sets, puis la course' : 'Léger'),
         ...(rTue.min ? [run('run_2', rTue.hard ? 'Course qualité' : 'Course facile', rTue)] : []),
-        strength('haut_a', 1, 'Muscu pec + triceps', rTue.min ? 'Après la course' : 'Léger'),
       ] },
       { d: 'Mer', items: [
         { id: 'velo_1', type: 'velo', icon: '🚴', title: w.b1.hard ? 'Vélo qualité' : 'Vélo facile', min: w.b1.min, txt: w.b1.txt, hard: w.b1.hard, where: indoor ? 'salle' : 'salle ou dehors' },
@@ -231,7 +242,8 @@ const MuscuTriathlon = (() => {
       ] },
       { d: 'Jeu', items: [off('off_jeu', w.cut ? 'Semaine allégée : vrai jour sans sport' : 'Le repos de la semaine')] },
       { d: 'Ven', items: short ? [off('off_ven', w.race ? 'Retrait du dossard, vélo vérifié' : 'Marche et mobilité')]
-        : [strength('haut_b', 3, 'Muscu dos + biceps', 'Seule séance du jour, jambes au repos')] },
+        : [strength('haut_b', 3, 'Muscu dos + biceps', 'Bi-sets, puis la course'),
+           run('run_3', rHard.txt.startsWith('TEST') ? 'Test 5 km' : rHard.hard ? 'Course qualité' : 'Course facile', rHard)] },
       { d: 'Sam', items: w.race ? [off('off_sam', 'Sac prêt, coucher tôt')]
         : combo ? [off('off_sam', 'Jambes fraîches pour demain')] : bikeLong },
       { d: 'Dim', items: w.race
@@ -252,7 +264,7 @@ const MuscuTriathlon = (() => {
     return days.map((x, i) => Object.assign(x, { date: _add(ctx.monday, i), cardioMin: x.items.reduce((s, it) => s + (['course', 'velo'].includes(it.type) ? it.min || 0 : 0), 0) }));
   }
 
-  function runMinutes(w) { return w.r1.min + w.r2.min + w.br; }
+  function runMinutes(w) { return w.r1.min + w.r2.min + (w.race || w.pre ? 0 : shortRun(w.r2.hard && !w.r1.hard ? w.r1 : w.r2).min) + w.br; }
   function bikeMinutes(w) { return w.b1.min + w.l; }
   function cardioMinutes(w) { return runMinutes(w) + bikeMinutes(w); }
 
@@ -266,18 +278,20 @@ const MuscuTriathlon = (() => {
         cooldown: 'Mollets, hanches, ischios : 5 min',
         variants: [
           { minWeeksToRace: 10,
-            focus: 'La seule séance jambes de la semaine, après la course : si les jambes sont lourdes, RIR 3. Mollets et tibias = ton assurance anti-blessure, ne les saute pas.',
+            focus: 'Jambes façon Hyrox en bi-sets, puis la course courte. Pompes : descente 4 s, remontée rapide. Dos : règle J+1 ≤ 3/10 sur le front squat et l\'épaulé.',
             blocks: [
-              { name: 'Front squat (séries classiques)', exercises: [
-                { id: 'front_squat', sets: 3, reps: '8-10', rest: 120, notes: 'SEUL · LÉGER, RIR 2-3 · douleur dos J+1 ≤ 3/10 sinon leg press (swap 🔄)' } ] },
-              { name: 'Presse (séries classiques)', exercises: [
-                { id: 'leg_press', sets: 3, reps: '8-12', rest: 120, notes: 'SEULE · double progression, RIR 2' } ] },
-              { name: 'Bi-set : hanche + ischios', exercises: [
-                { id: 'hip_thrust', sets: 3, reps: '10-12', rest: 15, notes: 'A1 · zéro stress dos · enchaîne' },
-                { id: 'leg_curl', sets: 3, reps: '12-15', rest: 75, notes: 'A2 · RIR 2' } ] },
-              { name: 'Bi-set : mollets + tibias', exercises: [
-                { id: 'calf_raise', sets: 4, reps: '12-15', rest: 15, notes: 'B1 · lent (3 s à la descente) · Achille et mollet = la pièce qui casse chez le nouveau coureur' },
-                { id: 'tibialis_raise', sets: 3, reps: '15-20', rest: 60, notes: 'B2 · avant du tibia, anti-périostite (4ᵉ tour : mollets seuls)' } ] } ] },
+              { name: 'Bi-set : squat + pompes', exercises: [
+                { id: 'front_squat', sets: 3, reps: '8-10', rest: 15, notes: 'A1 · LÉGER, RIR 2-3 · douleur dos J+1 > 3/10 → leg press (swap 🔄)' },
+                { id: 'push_ups', sets: 3, reps: '10', rest: 90, notes: 'A2 · descente 4 s, remontée rapide · RIR 3, jamais à l\'échec' } ] },
+              { name: 'Bi-set : fentes sandbag + farmer walk', exercises: [
+                { id: 'sandbag_lunge', sets: 3, reps: '10', rest: 15, notes: 'B1 · 10 PAR JAMBE · sandbag contre la poitrine, buste droit' },
+                { id: 'farmers_carry', sets: 3, reps: '40m', rest: 90, notes: 'B2 · épaules basses et en arrière (haut du dos)' } ] },
+              { name: 'Bi-set : presse + élévations latérales', exercises: [
+                { id: 'leg_press', sets: 3, reps: '8-12', rest: 15, notes: 'C1 · double progression, RIR 2' },
+                { id: 'lateral_raise', sets: 3, reps: '12-15', rest: 75, notes: 'C2 · léger, sans élan' } ] },
+              { name: 'Bi-set : épaulé-développé + mollets', exercises: [
+                { id: 'clean_and_press', sets: 4, reps: '5', rest: 15, notes: 'D1 · barre LÉGÈRE · départ MI-CUISSE, jamais du sol (pas de position soulevé de terre) · technique avant charge · dos tire → haltères' },
+                { id: 'calf_raise', sets: 3, reps: '15', rest: 60, notes: 'D2 · lent, 3 s à la descente · l\'assurance des tendons d\'Achille du coureur' } ] } ] },
           { minWeeksToRace: 3,
             focus: 'Entretien : on garde la force sans fatiguer les jambes. RIR 3 partout, 30 min.',
             blocks: [
@@ -302,20 +316,18 @@ const MuscuTriathlon = (() => {
       },
       {
         label: 'Mardi : Pec + triceps',
-        focus: 'La seule séance pec de la semaine (8 séries). Double progression 8-12 reps, RIR 1-2. Bench LÉGER, jamais à l\'échec.',
-        warmup: 'Déjà fait par la course + mobilité épaules/thoracique + 1 série légère de face pull', finisher: '', cooldown: 'Étirements pec : 3 min',
+        focus: 'Bi-sets puis la course facile. Pompes : descente 4 s, remontée rapide, RIR 3. Couché LÉGER, jamais à l\'échec. Douleur pec J+1 > 3/10 → les pompes sautent en premier.',
+        warmup: 'Mobilité épaules/thoracique + 1 série légère de face pull', finisher: '', cooldown: 'Étirements pec, puis la course',
         blocks: [
-          { name: 'Couché (séries classiques)', exercises: [
-            { id: 'bench_press', sets: 3, reps: '8-10', rest: 120, notes: 'SEUL, jamais en bi-set · LÉGER, contrôlé, RIR 3, jamais à l\'échec · douleur J+1 ≤ 3/10 sinon machine (swap 🔄)' } ] },
-          { name: 'Incliné (séries classiques)', exercises: [
-            { id: 'incline_db_press', sets: 3, reps: '8-12', rest: 90, notes: 'Haut du pec · RIR 1-2' } ] },
-          { name: 'Pec iso (séries classiques)', exercises: [
-            { id: 'cable_crossover_low', sets: 2, reps: '12-15', rest: 60, notes: 'Contraction 1 s' } ] },
-          { name: 'Bi-set : arrière d\'épaule + délts', exercises: [
-            { id: 'face_pull', sets: 3, reps: '15', rest: 15, notes: 'A1 · rotation externe · enchaîne' },
-            { id: 'lateral_raise', sets: 3, reps: '12-15', rest: 60, notes: 'A2 · RIR 1-2' } ] },
-          { name: 'Triceps', exercises: [
-            { id: 'tricep_pushdown', sets: 3, reps: '12-15', rest: 45, notes: 'Corde · RIR 2' } ] },
+          { name: 'Bi-set : couché + pompes', exercises: [
+            { id: 'bench_press', sets: 3, reps: '8-10', rest: 15, notes: 'A1 · LÉGER, contrôlé, RIR 3 · douleur J+1 > 3/10 → machine (swap 🔄)' },
+            { id: 'push_ups', sets: 3, reps: '10', rest: 120, notes: 'A2 · descente 4 s, remontée rapide · RIR 3' } ] },
+          { name: 'Bi-set : incliné + triceps poulie', exercises: [
+            { id: 'incline_db_press', sets: 3, reps: '8-12', rest: 15, notes: 'B1 · haut du pec · RIR 1-2' },
+            { id: 'tricep_pushdown', sets: 3, reps: '12-15', rest: 90, notes: 'B2 · corde, coudes fixes · RIR 2' } ] },
+          { name: 'Bi-set : poulie pec + triceps au-dessus de la tête', exercises: [
+            { id: 'cable_crossover_low', sets: 3, reps: '12-15', rest: 15, notes: 'C1 · contraction 1 s' },
+            { id: 'overhead_tricep_extension', sets: 3, reps: '12-15', rest: 75, notes: 'C2 · corde, étirement complet · RIR 2' } ] },
         ],
       },
       {
@@ -330,21 +342,18 @@ const MuscuTriathlon = (() => {
       },
       {
         label: 'Vendredi : Dos + biceps',
-        focus: 'La seule séance de tirage de la semaine. RIR 2 partout : la nage et le service chargent déjà le grand dorsal. Aucun exercice de pec.',
-        warmup: '5 min vélo + mobilité épaules', finisher: '', cooldown: 'Étirements dos/biceps : 3 min',
+        focus: 'Bi-sets puis la course qualité (jambes fraîches après le repos du jeudi). RIR 2 : la nage et le service chargent déjà le grand dorsal.',
+        warmup: '5 min marche inclinée + mobilité épaules', finisher: '', cooldown: 'Étirements dos/biceps, puis la course',
         blocks: [
-          { name: 'Tractions (séries classiques)', exercises: [
-            { id: 'pull_ups', sets: 3, reps: '5-10', rest: 120, notes: 'SEULES · élastique si besoin · arrêt 1 à 2 reps AVANT l\'échec' } ] },
-          { name: 'Tirage horizontal (séries classiques)', exercises: [
-            { id: 'seated_row', sets: 3, reps: '10-12', rest: 75, notes: 'RIR 2' } ] },
-          { name: 'Rowing (séries classiques)', exercises: [
-            { id: 'db_row', sets: 3, reps: '10-12', rest: 75, notes: 'Poitrine appuyée, zéro charge dos · RIR 2-3' } ] },
-          { name: 'Bi-set : biceps + arrière d\'épaule', exercises: [
-            { id: 'bicep_curl', sets: 3, reps: '10-12', rest: 15, notes: 'A1 · RIR 2 · enchaîne' },
-            { id: 'face_pull', sets: 3, reps: '15', rest: 60, notes: 'A2 · léger, rotation externe' } ] },
-          { name: 'Bi-set : gainage', exercises: [
-            { id: 'dead_bug', sets: 3, reps: '10', rest: 15, notes: 'B1 · lent · enchaîne' },
-            { id: 'pallof_press', sets: 3, reps: '10', rest: 45, notes: 'B2 · par côté, tenir 2 s' } ] },
+          { name: 'Bi-set : tractions + pompes', exercises: [
+            { id: 'pull_ups', sets: 3, reps: '5-10', rest: 15, notes: 'A1 · élastique si besoin · 1 à 2 reps AVANT l\'échec' },
+            { id: 'push_ups', sets: 3, reps: '10', rest: 90, notes: 'A2 · descente 4 s, remontée rapide · RIR 3' } ] },
+          { name: 'Bi-set : tirage vertical + curl', exercises: [
+            { id: 'lat_pulldown', sets: 3, reps: '10-12', rest: 15, notes: 'B1 · poitrine haute · RIR 2' },
+            { id: 'bicep_curl', sets: 3, reps: '10-12', rest: 75, notes: 'B2 · biceps déjà pré-fatigués : charge un peu plus basse, normal' } ] },
+          { name: 'Bi-set : tirage horizontal + curl marteau', exercises: [
+            { id: 'seated_row', sets: 3, reps: '10-12', rest: 15, notes: 'C1 · omoplates serrées · RIR 2' },
+            { id: 'hammer_curl', sets: 3, reps: '10-12', rest: 75, notes: 'C2 · grip utile pour le farmer walk' } ] },
         ],
       },
     ],
@@ -496,7 +505,9 @@ const MuscuTriathlon = (() => {
     const txt = it.txt || '';
     const walk = (min, what, how) => ({ min, kind: 'walk', what, how, km: _kmOf(min, WALK) });
     if (it.type === 'course' && it.id !== 'race') {
-      const easyHow = "si tu ne peux pas parler en phrases, baisse la vitesse";
+      // Pente du tapis : 1 % en course (compense l'absence de vent), 5 % sur la marche de récup
+      // (cardio tenu, zéro impact). Jamais plus de 6 % en courant tant que la base n'est pas faite (Achille).
+      const easyHow = (it.after ? 'pente 1 %, jambes déjà fatiguées : encore plus doux que d\'habitude. ' : 'pente 1 %. ') + "Si tu ne peux pas parler en phrases, baisse la vitesse";
       let m = txt.match(/^(\d+) × \((\d+)'(\d*) course \/ (\d+)' marche\)/);
       if (m) {
         const n = +m[1], run = +m[2] + (m[3] ? +m[3] / 60 : 0), wk = +m[4];
@@ -504,7 +515,7 @@ const MuscuTriathlon = (() => {
         return _sum([
           walk(5, `Marche à ${WALK} km/h`, 'échauffement, pente 1 %'),
           { min: n * (run + wk), kind: 'easy', rep: n, run, walk: wk, km: n * (_kmOf(run, E) + _kmOf(wk, WALK)),
-            what: `Cours ${rl} à ${_n(E)} km/h, puis marche ${wk} min à ${WALK} km/h. À faire ${n} fois`, how: easyHow },
+            what: `Cours ${rl} à ${_n(E)} km/h (pente 1 %), puis marche ${wk} min à ${WALK} km/h pente 5 %. À faire ${n} fois`, how: easyHow },
           walk(3, `Marche à ${WALK} km/h`, 'puis étire tes mollets, 2 min') ]);
       }
       if (/^TEST/.test(txt)) return _sum([
@@ -515,9 +526,9 @@ const MuscuTriathlon = (() => {
       if (m) {
         const warm = +m[1], n = +m[2], d = +m[3], r = +m[5], main = n * d + (n - 1) * r, end = Math.max(1, it.min - warm - main), H = V[m[4]], R = 7;
         return _sum([
-          { min: warm, kind: 'easy', what: `Cours ${warm} min à ${_n(E)} km/h`, how: 'échauffement', km: _kmOf(warm, E) },
+          { min: warm, kind: 'easy', what: `Cours ${warm} min à ${_n(E)} km/h`, how: 'échauffement, pente 1 %', km: _kmOf(warm, E) },
           { min: main, kind: 'hard', rep: n, run: d, walk: r, what: `Cours ${d} min à ${_n(H)} km/h, puis trotte ${r} min à ${R} km/h. À faire ${n} fois`,
-            how: m[4] === 'soutenu' ? 'effort 6-7/10 : quelques mots seulement' : 'effort 7-8/10', km: n * _kmOf(d, H) + (n - 1) * _kmOf(r, R) },
+            how: (m[4] === 'soutenu' ? 'effort 6-7/10 : quelques mots seulement' : 'effort 7-8/10') + ', pente 1 %', km: n * _kmOf(d, H) + (n - 1) * _kmOf(r, R) },
           { min: end, kind: 'easy', what: `Trotte ${end} min à ${R} km/h`, how: 'retour au calme', km: _kmOf(end, R) } ]);
       }
       if (it.id === 'brick') return _sum([{ min: it.min, kind: 'easy', what: `Cours ${it.min} min à ${_n(E)} km/h, juste après le vélo`, how: 'pars lentement, les jambes lourdes passent en 5 min', km: _kmOf(it.min, E) }]);
@@ -771,10 +782,12 @@ const MuscuTriathlon = (() => {
           <li><b>Douleur précise sur l'os, qui fait boiter ou réveille la nuit</b> : plus de course, rendez-vous médical (fracture de fatigue à écarter).</li>
           <li><b>Test du dos</b> (mars) : 3 sorties de 60 à 90 min sur un vélo de route loué, douleur à 3/10 au plus pendant et le lendemain, sans irradiation. Sinon, guidon plat : un sprint se finit très bien avec.</li>
           <li><b>Course lundi et mardi</b> : deux jours d'impact de suite. Si un tibia ou un tendon dépasse 3/10 le mardi matin, la course du mardi devient du vélo facile.</li>
-          <li><b>Séance ratée</b> : elle est perdue, on ne la rattrape pas. Priorité si tu manques de temps : course du lundi, vélo du samedi, piscine A, vélo du mercredi, piscine B, course du mardi, muscu.</li>
+          <li><b>Séance ratée</b> : elle est perdue, on ne la rattrape pas. Priorité si tu manques de temps : course du vendredi, vélo du samedi, piscine A, vélo du mercredi, piscine B, course du mardi, muscu, course courte du lundi.</li>
           <li><b>Semaine ratée</b> : utilise le bouton ci-dessous. Le plan retire une semaine de développement, jamais l'affûtage. Après la semaine 19, une semaine ratée est perdue, on continue.</li>
           <li><b>Tennis</b> (hors plan, une fois par semaine) : mercredi, le vélo saute ; nage avant le tennis. Samedi, le vélo long passe au dimanche après la piscine, sans enchaînement. Jeudi reste un repos. Pas de tennis les deux dernières semaines.</li>
           <li><b>Nuit courte ou jambes lourdes deux jours de suite</b> : la course du mardi devient un repos.</li>
+          <li><b>Pente du tapis</b> : 1 % pour courir, 5 % pour la marche de récupération (5-5,5 km/h). Pas plus de 6 % en courant avant la semaine 9 : la pente charge le tendon d'Achille.</li>
+          <li><b>Pompes</b> (lundi, mardi, vendredi : environ 17 séries de pec par semaine) : 3 × 10, descente en 4 s. Douleur pec au-dessus de 3/10 le lendemain : les pompes sautent en premier, le couché reste.</li>
           <li><b>Pec, dos, épaules</b> : on juge la douleur du lendemain. Jusqu'à 3/10, rien ne change. 4 ou 5 : charge −20 %. À partir de 6 : −30 % et exercice remplacé. Le service au tennis compte comme une charge d'épaule.</li>
           <li><b>Nage du mercredi</b> : elle suit la séance pec. Technique seulement, dos crawlé si l'épaule tire. Douleur au-dessus de 3/10 le matin : nage le jeudi à la place. 3 séances avec un coach : semaines 2, 6 et 10.</li>
           <li><b>Eau libre</b> : site surveillé ou club, jamais seul, combinaison et bouée.</li>

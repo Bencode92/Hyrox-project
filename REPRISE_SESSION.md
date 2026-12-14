@@ -1,5 +1,13 @@
 # Document de reprise — nouvel ordinateur
 
+> **Mise à jour du 14/12/2026 : plan v8.** Muscu en bi-sets (choix de l'athlète) puis course
+> TOUJOURS en fin de séance. Lundi : front squat+pompes, fentes sandbag+farmer, presse+élévations,
+> épaulé-développé (départ mi-cuisse)+mollets, puis course courte (≈60 % de la facile). Mardi : couché+pompes,
+> incliné+triceps poulie, poulie pec+triceps au-dessus de la tête, puis course facile. Vendredi :
+> tractions+pompes, tirage vertical+curl, tirage horizontal+marteau, puis course QUALITÉ (jambes fraîches
+> après le jeudi). Pompes 3×10 descente 4 s, 3×/sem (~17 séries pec : toléré selon l'athlète, gate J+1).
+> Tapis : 1 % en course, 5 % en marche de récup, ≤ 6 % avant sem 9. `TEMPLATES_VERSION = 32`, `?v=44`.
+
 > **Mise à jour du 23/11/2026 : le programme par défaut est désormais le plan triathlon
 > sprint (`goal = 'triathlon'`, fichier `js/muscu-triathlon.js`, plan v7).** Les sections
 > ci-dessous décrivent l'état de septembre et restent valables pour la musculation
