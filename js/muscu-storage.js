@@ -30,7 +30,7 @@ const MuscuStorage = (() => {
   function getProfile() {
     return _get(KEYS.profile, {
       name: '',
-      weight: 80,
+      weight: 76,
       height: 183,         // cm
       focusZone: '',       // ex: "Pecs (bas surtout)"
       goal: 'triathlon',    // 'triathlon' (défaut) | 'muscle' (fenêtre muscle) | 'hybrid' (bloc spécifique) | 'hyrox' | 'hypertrophy'
@@ -56,6 +56,8 @@ const MuscuStorage = (() => {
       const p = JSON.parse(raw);
       let changed = false;
       if (p.height == null)    { p.height = 183; changed = true; }
+      // 22/12/2026 : mesures données par l'athlète (une seule fois ; ⚙️ reste la source ensuite)
+      if (!p.bodyDec2026) { p.weight = 76; p.height = 183; p.bodyDec2026 = true; changed = true; }
       if (p.focusZone == null) { p.focusZone = 'Pecs (bas surtout) — faiblesse marquée'; changed = true; }
       if (p.goal == null)      { p.goal = 'muscle'; changed = true; }
       // 2026-09-14 : Hyrox déc 2026 abandonné → retour fenêtre muscle (une seule fois,
