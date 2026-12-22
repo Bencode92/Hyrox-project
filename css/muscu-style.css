@@ -2480,3 +2480,73 @@ textarea { resize: vertical; min-height: 60px; }
 .tri-rowbtn:focus-visible, .tri-btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
 .tri-chip em.d { font-weight: 600; color: #a3adc2; }
+
+/* ════════════════════════════════════════════════════════════
+   v2 séance — repos plein écran, steppers, RPE, appli installée
+   ════════════════════════════════════════════════════════════ */
+.ws-active-inputs { grid-template-columns: 1fr 1fr; gap: 10px; }
+.ws-stepper { display: flex; align-items: stretch; gap: 4px; }
+.ws-stepper input { min-width: 0; flex: 1; padding: 12px 4px !important; font-size: 22px !important; }
+.ws-stepper button {
+  flex: 0 0 40px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.06); color: #fff; font-size: 22px; font-weight: 700;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.ws-stepper button:active { background: rgba(0,212,170,0.25); transform: scale(0.96); }
+.ws-rpe { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.ws-rpe-label { font-size: 10px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.5px; }
+.ws-rpe-chips { display: flex; gap: 6px; }
+.ws-rpe-chip {
+  width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(0,0,0,0.3); color: var(--text-2); font-family: 'Outfit', sans-serif; font-weight: 700; font-size: 15px;
+  cursor: pointer; touch-action: manipulation;
+}
+.ws-rpe-chip.on { background: var(--accent-2); border-color: var(--accent-2); color: #06121a; }
+
+/* Repos plein écran */
+.rest-overlay {
+  position: fixed; inset: 0; z-index: 200;
+  background: radial-gradient(120% 80% at 50% 30%, #0f2a3a 0%, #060a12 70%);
+  display: flex; align-items: center; justify-content: center;
+  padding: env(safe-area-inset-top, 0) 20px env(safe-area-inset-bottom, 0);
+  animation: ro-in 0.25s ease-out;
+}
+@keyframes ro-in { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
+.ro-inner { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.ro-title { font-family: 'Outfit', sans-serif; font-weight: 800; letter-spacing: 4px; font-size: 14px; color: var(--accent-2); }
+.ro-ring { position: relative; width: min(72vw, 280px); aspect-ratio: 1; }
+.ro-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ro-track { fill: none; stroke: rgba(255,255,255,0.07); stroke-width: 12; }
+.ro-prog { fill: none; stroke: var(--accent-2); stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset 0.25s linear; }
+.ro-time {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: 'Outfit', sans-serif; font-weight: 800; font-size: clamp(56px, 18vw, 84px); color: #fff;
+  font-variant-numeric: tabular-nums; letter-spacing: -2px;
+}
+.ro-done-ex { position: absolute; left: 0; right: 0; bottom: 22%; text-align: center; font-size: 13px; color: var(--text-2); padding: 0 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ro-final .ro-prog { stroke: var(--accent-amber); }
+.ro-final .ro-time { color: var(--accent-amber); animation: ro-pulse 1s ease-in-out infinite; }
+@keyframes ro-pulse { 50% { transform: scale(1.06); } }
+.ro-paused .ro-prog { stroke: var(--text-muted); }
+.ro-paused .ro-title { color: var(--accent-amber); }
+.ro-next { width: 100%; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 12px 16px; text-align: center; }
+.ro-next-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); }
+.ro-next-name { font-family: 'Outfit', sans-serif; font-weight: 700; font-size: 20px; color: #fff; margin: 2px 0; }
+.ro-next-meta { font-size: 13px; color: var(--text-2); }
+.ro-actions { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; width: 100%; }
+.ro-btn {
+  padding: 14px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06);
+  color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; touch-action: manipulation;
+}
+.ro-btn:active { transform: scale(0.97); }
+.ro-pause { background: rgba(240,160,48,0.14); border-color: rgba(240,160,48,0.4); color: var(--accent-amber); }
+.ro-go {
+  width: 100%; padding: 18px; border: none; border-radius: 14px; cursor: pointer;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #06121a;
+  font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 18px; letter-spacing: 0.5px;
+  box-shadow: 0 8px 24px rgba(0,212,170,0.25);
+}
+
+/* Appli installée sur l'écran d'accueil : respecter l'encoche */
+.workout-top-bar { padding-top: max(12px, env(safe-area-inset-top, 0px)); }
+button, a { -webkit-tap-highlight-color: transparent; }

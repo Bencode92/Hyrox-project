@@ -19,6 +19,7 @@ const MuscuApp = (() => {
     } else {
       _hideSplash();
       _renderAll();
+      setTimeout(_resumeWorkoutIfAny, 900);
     }
     document.querySelectorAll('.nav-btn').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -1807,26 +1808,33 @@ const MuscuApp = (() => {
   // ════════════════════════════════════════════════════════════
   let _restState = null; // { endsAt, duration, exName, intervalId }
 
-  function _startRestTimer(durationSec, exName) {
+  function _startRestTimer(durationSec, exName, next) {
     _stopRestTimer();
     _restState = {
       endsAt: Date.now() + durationSec * 1000,
       duration: durationSec,
       exName: exName || '',
+      next: next || null,        // { name, setNo, setTot, weight, reps, superset }
+      paused: false, pausedLeft: 0,
+      lastBeep: null,
       intervalId: null,
     };
     _renderRestTimer();
     _restState.intervalId = setInterval(_tickRestTimer, 250);
   }
 
+  function _restLeftMs() {
+    if (!_restState) return 0;
+    return _restState.paused ? _restState.pausedLeft : _restState.endsAt - Date.now();
+  }
+
   function _tickRestTimer() {
-    if (!_restState) return;
-    const remainingMs = _restState.endsAt - Date.now();
-    if (remainingMs <= 0) {
-      _onRestComplete();
-    } else {
-      _renderRestTimer();
-    }
+    if (!_restState || _restState.paused) return;
+    const remainingMs = _restLeftMs();
+    if (remainingMs <= 0) { _onRestComplete(); return; }
+    const sec = Math.ceil(remainingMs / 1000);
+    if (sec <= 3 && _restState.lastBeep !== sec) { _restState.lastBeep = sec; _playTick(); }
+    _renderRestTimer();
   }
 
   function _renderRestTimer() {
@@ -1835,36 +1843,62 @@ const MuscuApp = (() => {
     if (!el) {
       el = document.createElement('div');
       el.id = 'rest-timer-bar';
-      el.className = 'rest-timer-bar';
+      el.className = 'rest-overlay';
       document.body.appendChild(el);
     }
-    const remainingMs = Math.max(0, _restState.endsAt - Date.now());
+    const remainingMs = Math.max(0, _restLeftMs());
     const remSec = Math.ceil(remainingMs / 1000);
-    const mm = String(Math.floor(remSec / 60)).padStart(1, '0');
+    const mm = String(Math.floor(remSec / 60));
     const ss = String(remSec % 60).padStart(2, '0');
-    const pct = Math.max(0, Math.min(100, (remainingMs / (_restState.duration * 1000)) * 100));
-
+    const frac = Math.max(0, Math.min(1, remainingMs / (_restState.duration * 1000)));
+    const R = 108, C = 2 * Math.PI * R;
+    const n = _restState.next;
+    const short = _restState.duration <= 20;   // transition de bi-set
+    const nextHtml = n ? `
+        <div class="ro-next">
+          <div class="ro-next-label">${n.superset ? '🔗 Enchaîne avec' : 'Ensuite'}</div>
+          <div class="ro-next-name">${_escapeHtml(n.name)}</div>
+          <div class="ro-next-meta">Série ${n.setNo}/${n.setTot}${n.weight ? ` · ${n.weight} kg` : ''}${n.reps ? ` · ${_escapeHtml(String(n.reps))} reps` : ''}</div>
+        </div>` : '';
+    el.className = 'rest-overlay' + (_restState.paused ? ' ro-paused' : '') + (remSec <= 3 && !_restState.paused ? ' ro-final' : '');
     el.innerHTML = `
-      <div class="rest-progress" style="width:${pct}%"></div>
-      <div class="rest-content">
-        <div class="rest-label">
-          <span class="rest-icon">⏱</span>
-          <span class="rest-time">${mm}:${ss}</span>
-          <span class="rest-ex text-muted text-sm">${_escapeHtml(_restState.exName)}</span>
+      <div class="ro-inner">
+        <div class="ro-title">${_restState.paused ? 'EN PAUSE' : short ? 'TRANSITION' : 'REPOS'}</div>
+        <div class="ro-ring">
+          <svg viewBox="0 0 240 240" aria-hidden="true">
+            <circle cx="120" cy="120" r="${R}" class="ro-track"/>
+            <circle cx="120" cy="120" r="${R}" class="ro-prog" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - frac)}"/>
+          </svg>
+          <div class="ro-time">${mm}:${ss}</div>
+          <div class="ro-done-ex">${_escapeHtml(_restState.exName)} ✓</div>
         </div>
-        <div class="rest-actions">
-          <button class="btn-rest" onclick="MuscuApp.addRestTime(15)">+15s</button>
-          <button class="btn-rest" onclick="MuscuApp.addRestTime(-15)">−15s</button>
-          <button class="btn-rest btn-rest-skip" onclick="MuscuApp.skipRest()">Skip</button>
+        ${nextHtml}
+        <div class="ro-actions">
+          <button class="ro-btn" onclick="MuscuApp.addRestTime(-15)">−15 s</button>
+          <button class="ro-btn ro-pause" onclick="MuscuApp.toggleRestPause()">${_restState.paused ? '▶ Reprendre' : '⏸ Pause'}</button>
+          <button class="ro-btn" onclick="MuscuApp.addRestTime(15)">+15 s</button>
         </div>
+        <button class="ro-go" onclick="MuscuApp.skipRest()">C'est reparti →</button>
       </div>`;
+  }
+
+  function toggleRestPause() {
+    if (!_restState) return;
+    if (_restState.paused) {
+      _restState.endsAt = Date.now() + _restState.pausedLeft;
+      _restState.paused = false;
+    } else {
+      _restState.pausedLeft = Math.max(0, _restState.endsAt - Date.now());
+      _restState.paused = true;
+    }
+    _renderRestTimer();
   }
 
   function _onRestComplete() {
     _playBeep();
     if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
-    _toast('Repos terminé — let\'s go !', 'success');
     _stopRestTimer();
+    _toast('C\'est reparti 💪', 'success');
   }
 
   function _stopRestTimer() {
@@ -1877,15 +1911,39 @@ const MuscuApp = (() => {
   function skipRest() { _stopRestTimer(); }
   function addRestTime(deltaSec) {
     if (!_restState) return;
+    if (_restState.paused) {
+      _restState.pausedLeft = Math.max(1000, _restState.pausedLeft + deltaSec * 1000);
+      _restState.duration = Math.max(_restState.duration, Math.ceil(_restState.pausedLeft / 1000));
+      _renderRestTimer(); return;
+    }
     _restState.endsAt += deltaSec * 1000;
     if (_restState.endsAt <= Date.now()) { _onRestComplete(); return; }
     _restState.duration = Math.max(_restState.duration, Math.ceil((_restState.endsAt - Date.now()) / 1000));
+    _restState.lastBeep = null;
     _renderRestTimer();
+  }
+
+  let _audioCtx = null;
+  function _ctx() {
+    try { _audioCtx = _audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (_audioCtx.state === 'suspended') _audioCtx.resume(); } catch (e) {}
+    return _audioCtx;
+  }
+  function _playTick() {
+    const ctx = _ctx(); if (!ctx) return;
+    try {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination); o.frequency.value = 660;
+      g.gain.setValueAtTime(0.001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+      o.start(ctx.currentTime); o.stop(ctx.currentTime + 0.16);
+    } catch (e) {}
+    if (navigator.vibrate) navigator.vibrate(60);
   }
 
   function _playBeep() {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = _ctx(); if (!ctx) return;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.connect(gain); gain.connect(ctx.destination);
@@ -1917,6 +1975,28 @@ const MuscuApp = (() => {
   //  WORKOUT IN PROGRESS — Mode séance guidée
   // ════════════════════════════════════════════════════════════
   let _workout = null;  // { dayIdx, day, exoIdx, exoData, startedAt }
+  const WORKOUT_KEY = 'mf_workout_live';
+  function _persistWorkout() { try { if (_workout) localStorage.setItem(WORKOUT_KEY, JSON.stringify(_workout)); } catch (e) {} }
+  function _clearWorkout() { localStorage.removeItem(WORKOUT_KEY); _releaseWake(); }
+  let _wake = null;
+  async function _keepAwake() {
+    try { if ('wakeLock' in navigator && !_wake) { _wake = await navigator.wakeLock.request('screen'); _wake.addEventListener('release', () => { _wake = null; }); } } catch (e) {}
+  }
+  function _releaseWake() { try { if (_wake) _wake.release(); } catch (e) {} _wake = null; }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && _workout) _keepAwake(); });
+  // Séance interrompue (page rechargée, appli fermée) : on la reprend là où elle était
+  function _resumeWorkoutIfAny() {
+    let w = null;
+    try { w = JSON.parse(localStorage.getItem(WORKOUT_KEY)); } catch (e) {}
+    if (!w || !w.exoData || Date.now() - w.startedAt > 6 * 3600 * 1000) { localStorage.removeItem(WORKOUT_KEY); return; }
+    const done = w.exoData.reduce((a, e) => a + e.sets.filter(x => x.validated).length, 0);
+    if (!confirm(`Séance en cours : ${w.day.label} (${done} série${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''}). La reprendre ?`)) { localStorage.removeItem(WORKOUT_KEY); return; }
+    _workout = w;
+    document.getElementById('workout-title').textContent = w.day.label;
+    document.getElementById('workout-modal').style.display = 'flex';
+    _keepAwake();
+    _renderWorkout();
+  }
 
   function startWorkout(dayIndex) {
     const plan = MuscuStorage.getWeekPlan();
@@ -1958,22 +2038,23 @@ const MuscuApp = (() => {
     document.getElementById('day-detail-modal').style.display = 'none';
     document.getElementById('workout-title').textContent = day.label;
     document.getElementById('workout-modal').style.display = 'flex';
+    _keepAwake();
     _renderWorkout();
   }
 
   function _renderWorkout() {
     if (!_workout) return;
+    _persistWorkout();
     const body = document.getElementById('workout-body');
     const total = _workout.exoData.length;
-    const ex = _workout.exoData[_workout.exoIdx];
-    const info = MuscuExercises.getById(ex.exerciseId);
-    const catInfo = MuscuExercises.getCategoryInfo(ex.category);
-
     // Final summary screen?
     if (_workout.exoIdx >= total) {
       _renderWorkoutSummary();
       return;
     }
+    const ex = _workout.exoData[_workout.exoIdx];
+    const info = MuscuExercises.getById(ex.exerciseId);
+    const catInfo = MuscuExercises.getCategoryInfo(ex.category);
 
     // Smart suggestion banner
     const s = ex.smartSuggestion;
@@ -2039,7 +2120,7 @@ const MuscuApp = (() => {
           <div class="workout-set-done">
             <span class="ws-done-num">${setIdx + 1}</span>
             <span class="ws-done-icon">✓</span>
-            <span class="ws-done-data"><strong>${set.weight}kg</strong> × <strong>${set.reps}</strong>${set.rpe ? ` · RPE ${set.rpe}` : ''}</span>
+            <span class="ws-done-data"><strong>${+set.weight ? set.weight + 'kg' : 'PDC'}</strong> × <strong>${set.reps}</strong>${set.rpe ? ` · RPE ${set.rpe}` : ''}</span>
             <button class="ws-done-edit" onclick="MuscuApp.workoutUnvalidate(${setIdx})" title="Modifier">✎</button>
           </div>`;
       }
@@ -2052,26 +2133,33 @@ const MuscuApp = (() => {
           </div>
           <div class="ws-active-inputs">
             <div class="ws-input-group">
-              <label>Poids</label>
-              <input type="number" placeholder="kg" value="${set.weight || ''}"
-                     onchange="MuscuApp.workoutUpdateSet(${setIdx},'weight',this.value)" step="2.5" min="0" inputmode="decimal">
+              <label>${_isBodyweight(ex) ? 'Lest kg (0 = PDC)' : 'Poids kg'}</label>
+              <div class="ws-stepper">
+                <button type="button" onclick="MuscuApp.workoutBump(${setIdx},'weight',-2.5)" aria-label="Moins 2,5 kg">−</button>
+                <input type="number" placeholder="${_isBodyweight(ex) ? '0' : 'kg'}" value="${set.weight || ''}"
+                       onchange="MuscuApp.workoutUpdateSet(${setIdx},'weight',this.value)" step="0.5" min="0" inputmode="decimal">
+                <button type="button" onclick="MuscuApp.workoutBump(${setIdx},'weight',2.5)" aria-label="Plus 2,5 kg">+</button>
+              </div>
             </div>
             <div class="ws-input-group">
               <label>Reps</label>
-              <input type="number" placeholder="reps" value="${set.reps || ''}"
-                     onchange="MuscuApp.workoutUpdateSet(${setIdx},'reps',this.value)" min="1" inputmode="numeric">
+              <div class="ws-stepper">
+                <button type="button" onclick="MuscuApp.workoutBump(${setIdx},'reps',-1)" aria-label="Une rep de moins">−</button>
+                <input type="number" placeholder="reps" value="${set.reps || ''}"
+                       onchange="MuscuApp.workoutUpdateSet(${setIdx},'reps',this.value)" min="1" inputmode="numeric">
+                <button type="button" onclick="MuscuApp.workoutBump(${setIdx},'reps',1)" aria-label="Une rep de plus">+</button>
+              </div>
             </div>
-            <div class="ws-input-group">
-              <label>RPE</label>
-              <select onchange="MuscuApp.workoutUpdateSet(${setIdx},'rpe',this.value)">
-                <option value="">—</option>
-                ${[5,6,7,8,9,10].map(r => `<option value="${r}" ${set.rpe == r ? 'selected' : ''}>${r}</option>`).join('')}
-              </select>
+          </div>
+          <div class="ws-rpe">
+            <span class="ws-rpe-label">Difficulté (RPE)</span>
+            <div class="ws-rpe-chips">
+              ${[6,7,8,9,10].map(r => `<button type="button" class="ws-rpe-chip ${set.rpe == r ? 'on' : ''}" onclick="MuscuApp.workoutUpdateSet(${setIdx},'rpe',${set.rpe == r ? "''" : r});MuscuApp._rw()">${r}</button>`).join('')}
             </div>
           </div>
           <button class="btn btn-rest-big" onclick="MuscuApp.workoutValidateSet(${setIdx})">
-            <span class="rest-big-icon">⏱</span>
-            <span class="rest-big-label">REPOS · ${restSec}s</span>
+            <span class="rest-big-icon">✓</span>
+            <span class="rest-big-label">SÉRIE FAITE · ${isSuperset && restSec <= 20 ? 'on enchaîne' : 'repos ' + restSec + ' s'}</span>
           </button>
         </div>`;
     }).join('');
@@ -2138,23 +2226,79 @@ const MuscuApp = (() => {
   function workoutUpdateSet(setIdx, field, value) {
     const ex = _workout.exoData[_workout.exoIdx];
     ex.sets[setIdx][field] = field === 'rpe' ? (value ? parseInt(value) : '') : (parseFloat(value) || '');
+    _persistWorkout();
+  }
+
+  function _isBodyweight(ex) {
+    const info = MuscuExercises.getById(ex.exerciseId);
+    return !!(info && info.equipment === 'bodyweight');
+  }
+
+  function workoutBump(setIdx, field, delta) {
+    const set = _workout.exoData[_workout.exoIdx].sets[setIdx];
+    if (!set) return;
+    const v = Math.max(0, (parseFloat(set[field]) || 0) + delta);
+    set[field] = field === 'reps' ? Math.max(1, Math.round(v)) : Math.round(v * 2) / 2;
+    if (navigator.vibrate) navigator.vibrate(15);
+    _renderWorkout();
   }
 
   function workoutValidateSet(setIdx) {
+    _ctx();   // débloque le son (iOS exige un geste de l'utilisateur)
     const ex = _workout.exoData[_workout.exoIdx];
     const set = ex.sets[setIdx];
-    if (!set.weight || !set.reps) {
-      _toast('Renseigne poids et reps avant de valider', 'error');
+    const bw = _isBodyweight(ex);
+    if (!set.reps || (!set.weight && !bw)) {
+      _toast(bw ? 'Renseigne tes reps avant de valider' : 'Renseigne poids et reps avant de valider', 'error');
       return;
     }
+    if (bw && !set.weight) set.weight = 0;
     set.validated = true;
     // If it's the last set and we haven't reached target, queue a new empty set
     const targetSets = ex.targetSets || 3;
     if (setIdx === ex.sets.length - 1 && ex.sets.length < targetSets) {
       ex.sets.push({ weight: set.weight, reps: set.reps, rpe: '', validated: false });
     }
+    // Bi-set : on enchaîne sur l'exercice partenaire qui a le moins de séries faites,
+    // puis on revient au premier. Bloc terminé → exercice suivant du programme.
+    const curIdx = _workout.exoIdx;
+    const nextIdx = _nextExoAfterSet(curIdx);
+    // Repos court (15 s) seulement quand on passe au partenaire du bi-set ;
+    // sinon (même exo seul, ou fin de bloc) : le repos long du bloc.
+    const blockRests = _workout.exoData.filter((e, i) => i === curIdx || _sameBlock(curIdx, i)).map(e => e.restSec || _defaultRestFor(e.category));
+    const restSec = nextIdx !== curIdx && _sameBlock(curIdx, nextIdx) ? (ex.restSec || _defaultRestFor(ex.category)) : Math.max(...blockRests);
+    if (nextIdx !== curIdx) _workout.exoIdx = nextIdx;
     _renderWorkout();
-    _startRestTimer(ex.restSec || _defaultRestFor(ex.category), ex.name);
+    _startRestTimer(restSec, ex.name, _nextInfo(nextIdx, nextIdx !== curIdx && _sameBlock(curIdx, nextIdx)));
+  }
+
+  function _done(e) { return e.sets.filter(x => x.validated).length; }
+  function _sameBlock(a, b) {
+    const A = _workout.exoData[a], B = _workout.exoData[b];
+    return !!(A && B && A.blockName && A.blockName === B.blockName && !A.isFinisher);
+  }
+  function _nextExoAfterSet(cur) {
+    const data = _workout.exoData, ex = data[cur];
+    const block = ex.blockName && !ex.isFinisher ? data.map((e, i) => i).filter(i => data[i].blockName === ex.blockName) : [cur];
+    // Dans le bloc, en partant de l'exo suivant (en boucle) : celui qui a le MOINS de séries faites
+    // (égalité → le premier dans l'ordre). A1 → A2 → A1 → A2…
+    const pos = block.indexOf(cur);
+    let best = -1;
+    for (let k = 1; k <= block.length; k++) {
+      const i = block[(pos + k) % block.length], e = data[i];
+      if (_done(e) >= (e.targetSets || 3)) continue;
+      if (best < 0 || _done(e) < _done(data[best])) best = i;
+    }
+    if (best >= 0) return best;
+    // bloc terminé : premier exo non terminé après le bloc
+    for (let i = Math.max(...block) + 1; i < data.length; i++) if (_done(data[i]) < (data[i].targetSets || 3)) return i;
+    return data.length;   // → écran de fin
+  }
+  function _nextInfo(idx, superset) {
+    const e = _workout.exoData[idx];
+    if (!e) return { name: 'Fin de la séance 🎉', setNo: 0, setTot: 0, superset: false };
+    const open = e.sets.find(x => !x.validated);
+    return { name: e.name, setNo: _done(e) + 1, setTot: e.targetSets || 3, weight: open ? open.weight : e.startWeight, reps: e.targetReps, superset };
   }
 
   function workoutAddSet() {
@@ -2291,6 +2435,7 @@ const MuscuApp = (() => {
     _lastSavedSession = session;
     _showFeedbackForm(session);
     _workout = null;
+    _clearWorkout();
     renderDashboard();
   }
 
@@ -2355,6 +2500,7 @@ const MuscuApp = (() => {
     if (hasData && !confirm('Quitter la séance ? Tes progrès seront perdus.')) return;
     _stopRestTimer();
     _workout = null;
+    _clearWorkout();
     document.getElementById('workout-modal').style.display = 'none';
   }
 
@@ -2414,7 +2560,7 @@ const MuscuApp = (() => {
   }
 
   return {
-    init, switchTab,
+    init, switchTab, toggleRestPause, workoutBump, _rw: () => _renderWorkout(),
     saveOnboarding, launchPlan,
     renderDashboard, renderLog, renderHistory, renderCoach, renderExerciseBank,
     showDayDetail, closeDayDetail,

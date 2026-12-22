@@ -1,5 +1,10 @@
 # Document de reprise — nouvel ordinateur
 
+> **22/12 — écran de séance « vraie appli »** : repos PLEIN ÉCRAN (anneau, pause, ±15 s, « Ensuite : exo · série · kg »,
+> bips 3-2-1), bi-sets enchaînés automatiquement (A1 → 15 s → A2 → repos long → A1 ; exo seul = repos long du bloc),
+> poids du corps validable sans charge, steppers −/+ et pastilles RPE, écran maintenu allumé (Wake Lock),
+> séance en cours sauvegardée (`mf_workout_live`, reprise proposée au rechargement < 6 h), manifest + icônes
+> (installable via Partager → Sur l'écran d'accueil). Profil 183 cm / 76 kg (flag `bodyDec2026`). `?v=48`.
 > **v9 (14/12) — vitesse** : accélérations 6 × 20 s (4 en semaine allégée) en fin de course facile du mardi
 > dès S5 (`strides`, ajoutées par `getSteps` autour de `_getSteps`) ; côtes 1' à 5 % au lieu du fractionné
 > le vendredi des S14/18/22 (`hills()`) ; semaine d'affûtage : course AVANT l'activation jambes. `?v=45`.
